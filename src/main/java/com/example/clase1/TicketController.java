@@ -1,39 +1,64 @@
 package com.example.clase1;
 
-import java.util.List;
+import java.util.Optional;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.example.clase1.TicketDTO;
+import com.example.clase1.repository.TicketRepository;
 import com.example.clase1.repository.Tickets;
 import com.example.clase1.Service.TicketService;
 
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @RestController
 @RequestMapping("/tickets")
+@RequiredArgsConstructor
 public class TicketController {
 
-	
     private final TicketService service;
-
-    public TicketController(TicketService service) {
-        this.service = service;
-    }
-
-    @GetMapping
-    public List<Tickets> listar() {
-        return service.findAll();
-    }
+    private final TicketRepository repository;
 
     @GetMapping("/{id}")
-    public Tickets obtener(@PathVariable Long id) {
-        return service.findById(id);
+    public ResponseEntity<TicketDTO> obtener(@PathVariable Long id) {
+        Optional<Tickets> opt = repository.findById(id);
+
+        if (opt.isEmpty()) {
+            log.warn("Ticket no encontrado con ID: {}", id);
+            return ResponseEntity.notFound().build(); // 404 Not Found
+        }
+
+        return ResponseEntity.ok(toDTO(opt.get())); // 200 OK
     }
 
     @PostMapping
-    public Tickets crear(@RequestBody Tickets ticket) {
-        return service.save(ticket);
+    public ResponseEntity<TicketDTO> crear(@RequestBody TicketDTO dto) {
+        if (dto.getName() == null || dto.getName().isBlank()) {
+            log.warn("Intento de crear ticket con título vacío");
+            return ResponseEntity.badRequest().build(); // 400 Bad Request
+        }
+
+        Tickets guardado = service.save(toEntity(dto));
+        log.info("Ticket creado con ID: {}", guardado.getId());
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(toDTO(guardado)); // 201 Created
     }
 
-    @DeleteMapping("/{id}")
-    public void eliminar(@PathVariable Long id) {
-        service.deleteById(id);
+    // Mapeo manual usando @Builder de Lombok
+    private TicketDTO toDTO(Tickets ticket) {
+        return TicketDTO.builder()
+                .id(ticket.getId())
+                .name(ticket.getName())
+                .descripcion(ticket.getDescripcion())
+                .notaInterna("Dato interno de soporte")
+                .build();
+    }
+
+    private Tickets toEntity(TicketDTO dto) {
+        return new Tickets(dto.getName(), dto.getDescripcion());
     }
 }
